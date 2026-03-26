@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Memorama Linux</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+
+<style>
+
+body{
+    margin:0;
+    font-family:'Poppins',sans-serif;
+    background: radial-gradient(circle at top,#1e293b,#020617);
+    color:white;
+    text-align:center;
+}
+
+/* PANTALLA INICIO */
+
+#startScreen{
+    position:fixed;
+    inset:0;
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+    align-items:center;
+    background:linear-gradient(160deg,#020617,#0f172a);
+}
+
+input{
+    padding:10px;
+    border-radius:10px;
+    border:none;
+    margin:10px;
+    text-align:center;
+}
+
+#startScreen button{
+    padding:14px 35px;
+    font-size:20px;
+    border:none;
+    border-radius:25px;
+    background:#38bdf8;
+    cursor:pointer;
+}
+
+/* INFO */
+#info{
+    display:flex;
+    justify-content:center;
+    gap:30px;
+    margin:10px;
+}
+
+/* TABLERO */
+#game{
+    display:grid;
+    grid-template-columns: repeat(6,1fr);
+    gap:10px;
+    padding:10px;
+}
+
+/* CARTAS */
+.card{
+    perspective:1000px;
+}
+
+.inner{
+    position:relative;
+    width:100%;
+    height:70px;
+    transform-style:preserve-3d;
+    transition:.5s;
+}
+
+.card.flipped .inner{
+    transform:rotateY(180deg);
+}
+
+.front, .back{
+    position:absolute;
+    inset:0;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    border-radius:12px;
+    font-size:12px;
+    padding:5px;
+    backface-visibility:hidden;
+}
+
+.front{
+    background:#1e293b;
+}
+
+.back{
+    background:#38bdf8;
+    color:black;
+    transform:rotateY(180deg);
+    font-family:'JetBrains Mono',monospace;
+}
+
+.matched .back{
+    background:#22c55e;
+}
+
+/* RANKING */
+#leaderboard{
+    max-width:300px;
+    margin:auto;
+    background:#0f172a;
+    padding:10px;
+    border-radius:15px;
+}
+
+</style>
+</head>
+
+<body>
+
+<div id="startScreen">
+<h1>🧠 Memorama Linux</h1>
+<input type="text" id="playerName" placeholder="Ingresa tu nombre">
+<button onclick="startGame()">PLAY</button>
+</div>
+
+<h2 id="playerDisplay"></h2>
+
+<div id="info">
+<div>⏱️ <span id="time">300</span></div>
+<div>⭐ <span id="score">0</span></div>
+</div>
+
+<div id="game"></div>
+
+<div id="leaderboard">
+<h3>🏆 Ranking</h3>
+<ol id="scores"></ol>
+</div>
+
+<script>
+let player="";
+
+/* COMANDOS */
+const pairs=[
+["ls","listar archivos"],["alias","crear alias"],
+["pwd","ruta actual"],["cd","cambiar directorio"],
+["mkdir","crear carpeta"],["touch","crear archivo"],
+["cp","copiar archivos"],["rm","eliminar archivo"],
+["mv","mover archivo"],["man","manual"],
+["clear","limpiar pantalla"],["shutdown","apagar"],
+["sudo","administrador"],["unzip","descomprimir"],
+["echo","mostrar texto"],["htop","monitor"],
+["cat","ver archivo"],["ps","procesos"],
+["exit","salir"],["find","buscar"],
+["kill","terminar proceso"],["ping","conexión"],
+["history","historial"],["passwd","contraseña"],
+["less","leer archivo"],["tail","últimas líneas"],
+["head","primeras líneas"],["whoami","usuario"],
+["grep","buscar texto"],["wc","contar"]
+];
+
+let first=null,second=null,lock=false;
+let time=300,timer;
+let score=0;
+let active=false;
+
+function shuffle(a){return a.sort(()=>Math.random()-0.5)}
+
+function startGame(){
+player=document.getElementById("playerName").value || "Jugador";
+
+document.getElementById("playerDisplay").innerText="Jugador: "+player;
+document.getElementById("startScreen").style.display="none";
+
+active=true;
+score=0;
+time=300;
+updateUI();
+createBoard();
+
+timer=setInterval(()=>{
+time--;
+updateUI();
+
+if(time<=0){
+clearInterval(timer);
+active=false;
+saveScore();
+alert("⏰ Tiempo terminado");
+}
+},1000);
+}
+
+function createBoard(){
+let game=document.getElementById("game");
+game.innerHTML="";
+let temp=[];
+
+pairs.forEach(p=>{
+temp.push({text:p[0],pair:p[1]});
+temp.push({text:p[1],pair:p[0]});
+});
+
+shuffle(temp);
+
+temp.forEach(item=>{
+let card=document.createElement("div");
+card.className="card";
+
+card.innerHTML=`
+<div class="inner">
+<div class="front">?</div>
+<div class="back">${item.text}</div>
+</div>
+`;
+
+card.dataset.value=item.text;
+card.dataset.pair=item.pair;
+
+card.onclick=()=>flip(card);
+game.appendChild(card);
+});
+}
+
+function flip(card){
+if(!active||lock||card.classList.contains("flipped")||card.classList.contains("matched"))return;
+
+card.classList.add("flipped");
+
+if(!first){
+first=card;
+}else{
+second=card;
+lock=true;
+
+if(first.dataset.value===second.dataset.pair){
+first.classList.add("matched");
+second.classList.add("matched");
+
+score+=10;
+checkWin();
+reset();
+}else{
+setTimeout(()=>{
+first.classList.remove("flipped");
+second.classList.remove("flipped");
+reset();
+},700);
+}
+
+updateUI();
+}
+}
+
+function reset(){
+first=null;
+second=null;
+lock=false;
+}
+
+function checkWin(){
+let win=[...document.querySelectorAll(".card")]
+.every(c=>c.classList.contains("matched"));
+
+if(win){
+clearInterval(timer);
+active=false;
+score+=time;
+saveScore();
+alert("🎉 Ganaste! Puntos: "+score);
+}
+}
+
+function updateUI(){
+document.getElementById("time").innerText=time;
+document.getElementById("score").innerText=score;
+}
+
+function saveScore(){
+let scores=JSON.parse(localStorage.getItem("scores"))||[];
+
+scores.push({name:player,score:score});
+
+scores.sort((a,b)=>b.score-a.score);
+scores=scores.slice(0,5);
+
+localStorage.setItem("scores",JSON.stringify(scores));
+loadScores();
+}
+
+function loadScores(){
+let scores=JSON.parse(localStorage.getItem("scores"))||[];
+let list=document.getElementById("scores");
+list.innerHTML="";
+
+scores.forEach(s=>{
+let li=document.createElement("li");
+li.innerText=`${s.name} - ${s.score}`;
+list.appendChild(li);
+});
+}
+
+loadScores();
+
+</script>
+
+</body>
+</html>
